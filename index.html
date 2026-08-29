@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WASD Dodge & Collect</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #121212;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #gameContainer {
+            position: relative;
+        }
+        canvas {
+            border: 4px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0, 255, 200, 0.2);
+            background-color: #1e1e1e;
+        }
+        .ui {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        #gameOverScreen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 8px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            background-color: #00e676;
+            border: none;
+            border-radius: 4px;
+            color: #121212;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: 0.2s;
+        }
+        button:hover {
+            background-color: #00c853;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div class="ui">Score: <span id="scoreVal">0</span></div>
+    <canvas id="gameCanvas" width="600" height="400"></canvas>
+    
+    <div id="gameOverScreen">
+        <h2>Game Over!</h2>
+        <p>Final Score: <span id="finalScore">0</span></p>
+        <button onclick="resetGame()">Play Again</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('scoreVal');
+const finalScoreEl = document.getElementById('finalScore');
+const gameOverScreen = document.getElementById('gameOverScreen');
+
+// Keyboard controls state
+const keys = { w: false, a: false, s: false, d: false };
+
+window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (keys.hasOwnProperty(k)) keys[k] = true;
+});
+
+window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (keys.hasOwnProperty(k)) keys[k] = false;
+});
+
+// Game Entities
+let player, target, enemies, score, isGameOver;
+
+function init() {
+    score = 0;
+    isGameOver = false;
+    scoreEl.textContent = score;
+    gameOverScreen.style.display = 'none';
+
+    player = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: 12,
+        speed: 4,
+        color: '#00e5ff'
+    };
+
+    target = spawnTarget();
+    enemies = [spawnEnemy()];
+}
+
+function spawnTarget() {
+    return {
+        x: Math.random() * (canvas.width - 40) + 20,
+        y: Math.random() * (canvas.height - 40) + 20,
+        radius: 8,
+        color: '#00e676'
+    };
+}
+
+function spawnEnemy() {
+    let x, y;
+    // Ensure enemy doesn't spawn right on top of the player
+    do {
+        x = Math.random() * canvas.width;
+        y = Math.random() * canvas.height;
+    } while (Math.hypot(player.x - x, player.y - y) < 120);
+
+    return {
+        x: x,
+        y: y,
+        radius: 10,
+        speed: 1.8 + Math.random() * 0.8,
+        color: '#ff1744'
+    };
+}
+
+function update() {
+    if (isGameOver) return;
+
+    // Player Movement (WASD)
+    if (keys.w && player.y - player.radius > 0) player.y -= player.speed;
+    if (keys.s && player.y + player.radius < canvas.height) player.y += player.speed;
+    if (keys.a && player.x - player.radius > 0) player.x -= player.speed;
+    if (keys.d && player.x + player.radius < canvas.width) player.x += player.speed;
+
+    // Check target collection
+    if (Math.hypot(player.x - target.x, player.y - target.y) < player.radius + target.radius) {
+        score += 10;
+        scoreEl.textContent = score;
+        target = spawnTarget();
+
+        // Spawn a new enemy every 30 points
+        if (score % 30 === 0) {
+            enemies.push(spawnEnemy());
+        }
+    }
+
+    // Move enemies towards player & check collision
+    enemies.forEach(enemy => {
+        const dx = player.x - enemy.x;
+        const dy = player.y - enemy.y;
+        const dist = Math.hypot(dx, dy);
+
+        // Move towards player
+        enemy.x += (dx / dist) * enemy.speed;
+        enemy.y += (dy / dist) * enemy.speed;
+
+        // Collision check
+        if (dist < player.radius + enemy.radius) {
+            endGame();
+        }
+    });
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw Target
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+    ctx.fillStyle = target.color;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = target.color;
+    ctx.fill();
+    ctx.closePath();
+
+    // Draw Enemies
+    enemies.forEach(enemy => {
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+        ctx.fillStyle = enemy.color;
+        ctx.shadowColor = enemy.color;
+        ctx.fill();
+        ctx.closePath();
+    });
+
+    // Draw Player
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = player.color;
+    ctx.shadowColor = player.color;
+    ctx.fill();
+    ctx.closePath();
+    
+    ctx.shadowBlur = 0; // Reset glow effect
+}
+
+function endGame() {
+    isGameOver = true;
+    finalScoreEl.textContent = score;
+    gameOverScreen.style.display = 'flex';
+}
+
+function resetGame() {
+    init();
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// Start Game
+init();
+gameLoop();
+</script>
+</body>
+</html>
